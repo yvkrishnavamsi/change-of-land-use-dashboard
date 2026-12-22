@@ -839,7 +839,7 @@ function showFile(i){
   $('fm-body').innerHTML=`<div class="fm-h"><div><div class="mono" style="font-size:12px;word-break:break-all;margin-bottom:6px">${esc(r['Application Number'])}</div><span class="cb cb-${r._suo?'SUOMOTU':'CLU'}">${r._suo?'Suo Motu':'CLU Application'}</span> <span class="cb cb-${cat}">${esc(stageStatus(r))||'—'}</span></div><button onclick="closeFile()">✕</button></div>
     <div class="fm-g">${cells.join('')}</div>
     ${history(r,fin)}
-    <div class="fm-p"><small>Proposal</small>${esc(r['CLU Proposal Details'])||'—'}</div>
+    <div class="fm-p"><small>Proposal</small>${esc(r['CLU Proposal Details'])||'—'}</div>`;
   $('fmodal').hidden=false;
 }
 function closeFile(){$('fmodal').hidden=true;}
