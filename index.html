@@ -282,7 +282,7 @@ async function fetchData(){
   finally{ showLoader(false); }
 }
 function loadRows(rows){
-  STAFF=rows.filter(r=>r._src==='STAFF');ALL_DATA=processRows(rows.filter(r=>r._src!=='STAFF')); applyFilters();
+  STAFF=rows.filter(r=>r._src==='STAFF');HIST=rows.filter(r=>r._src==='HISTORY');ALL_DATA=processRows(rows.filter(r=>r._src!=='STAFF'&&r._src!=='HISTORY')); applyFilters();
   if(!Object.keys(charts).length) buildCharts(); else updateCharts();
 }
 
@@ -766,6 +766,32 @@ function abstractFor(ALL_DATA,SUO,COMB){
 function finalDate(r){
   return FINAL.includes(r._cat)?(r._assigned||''):'';
 }
+// ── WORKFLOW HISTORY (past + current steps only) ──
+let HIST=[];
+const keyApp=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
+function fmtDT(d){return d?d.toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}):'—';}
+function spanTxt(ms){const h=ms/36e5;return h<1?Math.max(1,Math.round(ms/6e4))+' min':h<48?Math.round(h)+' hr':Math.round(h/24)+' days';}
+function history(r,fin){
+  const app=keyApp(r['Application Number']);
+  const st=HIST.filter(h=>keyApp(h['Application Number'])===app).map(h=>({to:h['Assigned To']||'',task:h['Designation & Task Name']||'',at:parseAnyDate(h['Assigned Date & Time'])}));
+  const curTask=r['Designation & Task Name']||'',curTo=r['Assigned To']||'';
+  if(!st.some(x=>x.task===curTask&&x.to===curTo))st.push({to:curTo,task:curTask,at:parseAnyDate(r['Assigned Date & Time'])});
+  st.forEach((x,i)=>x.i=i);
+  st.sort((a,b)=>((a.at?a.at.getTime():0)-(b.at?b.at.getTime():0))||(a.i-b.i));
+  const sub=parseAnyDate(r['Submitted Date & Time']);
+  const rows=st.map((s,k)=>{
+    const last=k===st.length-1, nx=st[k+1];
+    const isDecision=/^(approved|rejected|closed)/i.test(s.task);
+    const code=roleOf({'Designation & Task Name':s.task});
+    const title=isDecision?s.task:dn(code);
+    const dur=nx&&s.at&&nx.at?spanTxt(nx.at-s.at):(last&&!fin&&s.at?spanTxt(new Date()-s.at)+' so far':'');
+    const cls=last&&!fin?'cur':'done';
+    const tag=last?(fin||isDecision?'Final':'Current'):'Done';
+    return `<div class="hr ${cls}"><span class="cd">${k+1}</span><span class="ds">${esc(title)}<small>${esc(s.task)}${dur?' · '+dur:''}</small></span><span class="of">${esc(s.to)||'—'}<small style="display:block;font-weight:400;color:var(--muted)">${fmtDT(s.at)}</small></span><span class="tg">${tag}</span></div>`;
+  }).join('');
+  const only=st.length<2?'<div class="fm-n">Only the current step is recorded so far. Earlier moves are listed from the day the history log started.</div>':'';
+  return `<div class="hz"><h4>Workflow history – ${st.length} step${st.length===1?'':'s'}${sub?' (submitted '+fmtDT(sub)+')':''}</h4>${rows}${only}</div>`;
+}
 // ── FILE DETAILS / WORKFLOW / HIERARCHY POP-UP ──
 let STAFF=[];
 const FLOW=['ULB','UDA / APCRDA','DTCP','GOVT','Decision'],FX={ULB:0,UDA:1,DTCP:2,GOVT:3};
@@ -811,11 +837,9 @@ function showFile(i){
   else cells.push(f('Decision date',r._assigned));
   const note=cat==='LTP'?'This file is with the LTP (shortfall / payment), so no department is highlighted.':'Ticks on earlier steps show the normal route. The sheet stores only the current step, not the full movement history.';
   $('fm-body').innerHTML=`<div class="fm-h"><div><div class="mono" style="font-size:12px;word-break:break-all;margin-bottom:6px">${esc(r['Application Number'])}</div><span class="cb cb-${r._suo?'SUOMOTU':'CLU'}">${r._suo?'Suo Motu':'CLU Application'}</span> <span class="cb cb-${cat}">${esc(stageStatus(r))||'—'}</span></div><button onclick="closeFile()">✕</button></div>
-    <div class="trk">${steps}</div>
     <div class="fm-g">${cells.join('')}</div>
-    ${hier(r,cat,fin)}
+    ${history(r,fin)}
     <div class="fm-p"><small>Proposal</small>${esc(r['CLU Proposal Details'])||'—'}</div>
-    <p class="fm-n">${note}</p>`;
   $('fmodal').hidden=false;
 }
 function closeFile(){$('fmodal').hidden=true;}
