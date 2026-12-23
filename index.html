@@ -306,6 +306,7 @@ const STAGE_TASKS={
  "Initial Stage": [
   "ULB_WPRS-1 Initial Scrutiny",
   "UDA_WPRS-1 Initial Scrutiny",
+  "UDA_WPRS-2 Initial Scrutiny",
   "ULB_TPBO-1 Initial Scrutiny",
   "ULB_TPS-1 Initial Scrutiny",
   "ULB_TPO-1 Initial Scrutiny",
@@ -812,7 +813,7 @@ function history(steps,fin,r){
 // ── FILE DETAILS / WORKFLOW / HIERARCHY POP-UP ──
 let STAFF=[];
 const FLOW=['ULB','UDA / APCRDA','DTCP','GOVT','Decision'],FX={ULB:0,UDA:1,DTCP:2,GOVT:3};
-const DN={WPRS:'Ward Planning & Regulation Secretary',TPBO:'Town Planning Building Overseer',TPS:'Town Planning Supervisor',TPO:'Town Planning Officer',ACP:'Assistant City Planner',DCP:'Deputy City Planner',CP:'City Planner',CCP:'Chief City Planner',COM:'Commissioner',JPO:'Junior Planning Officer',APO:'Assistant Planning Officer',PO:'Planning Officer',ZJD:'Zonal Joint Director',ZDD:'Zonal Deputy Director',ZAD:'Zonal Assistant Director',CUP:'Chief Urban Planner',MCVC:'Metropolitan Commissioner / Vice Chairman',DIR:'Director',DD:'Deputy Director',AD:'Assistant Director',OSD:'Officer on Special Duty',ASO:'Assistant Section Officer',SO:'Section Officer',PS:'Principal Secretary'};
+const DN={WPRS:'Ward Planning & Regulation Secretary',TPBO:'Town Planning Building Overseer',TPS:'Town Planning Supervisor',TPO:'Town Planning Officer',ACP:'Assistant City Planner',DCP:'Deputy City Planner',CP:'City Planner',CCP:'Chief City Planner',COM:'Commissioner',ADM:'Architechural Draughtsman',SCD:'Surveyor Cum Draughtsman',JPO:'Junior Planning Officer',APO:'Assistant Planning Officer',PO:'Planning Officer',ZJD:'Zonal Joint Director',ZDD:'Zonal Deputy Director',ZAD:'Zonal Assistant Director',CUP:'Chief Urban Planner',MCVC:'Metropolitan Commissioner / Vice Chairman',TPA:'Town Planning Assistant',ASD:'Assistant Director',DD:'Deputy Director',AD:'Additional Director',DIR:'Director',OSD:'Officer on Special Duty',ASO:'Assistant Section Officer',SO:'Section Officer',PS:'Principal Secretary'};
 const dn=c=>DN[c]||(c+' *');
 const CHAIN={ULB:['WPRS','TPBO','TPS','TPO','ACP','DCP','CP','CCP','COM'],UDA:['WPRS','ADM','JPO','TPA','APO','PO','CUP','DIR','MCVC'],DTCP:['TPA','ASD','DD','AD','DIR'],GOVT:['ASO','SO','DD','OSD','PS']};
 function staffName(dept,unit,code){
