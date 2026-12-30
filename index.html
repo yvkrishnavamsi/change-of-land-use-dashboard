@@ -125,7 +125,7 @@ body.suo .ltp-only,body.suo .ow{display:none!important} .rv-g{display:grid;grid-
 <div class="loader-overlay" id="loader">
   <div class="spinner"></div>
   <div class="loader-text">Loading CLU Pendency Dashboard…</div>
-  <div class="loader-sub" id="loader-sub">Loading data…</div>
+  <div class="loader-sub" id="loader-sub">Fetching data…</div>
 </div>
 
 <div class="gov-header"><div class="gov-top">
@@ -251,7 +251,10 @@ body.suo .ltp-only,body.suo .ow{display:none!important} .rv-g{display:grid;grid-
       </div>
     </div>
   </div>
-</main> <div class="mo" id="rmodal" hidden onclick="if(event.target===this)this.hidden=true"><div class="fm" style="max-width:980px"><div class="fm-h"><div><b style="font-size:15px;color:var(--ap-blue)">💰 CLU Revenue Report</b><div class="fm-n" id="rv-sub"></div></div><button onclick="$('rmodal').hidden=true">✕</button></div><div id="rv-body"></div></div></div> hidden onclick="if(event.target===this)closeFile()"><div class="fm" id="fm-body"></div></div>
+</main>
+
+<div class="mo" id="rmodal" hidden onclick="if(event.target===this)this.hidden=true"><div class="fm" style="max-width:980px"><div class="fm-h"><div><b style="font-size:15px;color:var(--ap-blue)">💰 CLU Revenue Report</b><div class="fm-n" id="rv-sub"></div></div><button onclick="$('rmodal').hidden=true">✕</button></div><div id="rv-body"></div></div></div>
+<div class="mo" id="fmodal" hidden onclick="if(event.target===this)closeFile()"><div class="fm" id="fm-body"></div></div>
 
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbxEJ3UnQzKo1UeKN7GaEfQP8CjPy9FGtYy1Xsu4m-ZK4d_Yo-vJS7nZJxlfP8--4k4AhA/exec';
@@ -267,7 +270,7 @@ function setDataset(d){DATASET=d;$('seg-clu').classList.toggle('on',d==='CLU');$
 
 // ── FETCH ──
 async function fetchData(){
-  showLoader(true,'Loading data…'); hideNotice(); setStatus('Connecting…','#e8a020');
+  showLoader(true,'Fetching data…'); hideNotice(); setStatus('Connecting…','#e8a020');
   try{
     const res=await fetch(API_URL+(API_URL.includes('?')?'&':'?')+'t='+Date.now());
     if(!res.ok) throw new Error('HTTP '+res.status);
@@ -292,7 +295,7 @@ function stageOf(task){
   if(t0.startsWith('approved')) return 'APPROVED';
   if(t0.startsWith('rejected')) return 'REJECTED';
   if(t0.startsWith('closed')) return 'CLOSED';
-  if(task.startsWith('ULB_')) return 'ULB';
+  if(/^apcrda_user/i.test(task.trim())) return 'LTP';   if(task.startsWith('ULB_')) return 'ULB';
   if(task.startsWith('UDA_')||task.startsWith('UDA-')||task.startsWith('Metro')||task.startsWith('APCRDA_')||task.startsWith('CRDA_')) return 'UDA';
   if(task.startsWith('DTCP_')) return 'DTCP';
   if(task.startsWith('GOVT_')) return 'GOVT';
@@ -353,14 +356,14 @@ const STAGE_TASKS={
   "GOVT_OSD-4 Forward Proposal",
   "GOVT_PS-3 Release Order",
   "UDA-Director Review Endorsement Letter And Fees",
-  "Metro Com/Com/VC-UDA Approve Endorsement"
+  "Metro Com/Com/VC-UDA Approve Endorsement",   "APCRDA_TPA-1 Technical Review",   "APCRDA_ZAD-1 Technical Review",   "APCRDA_APO-1 Technical Review",   "APCRDA_ZJD-1 Technical Review",   "APCRDA_DIR-1 Technical Review",   "APCRDA_TPA-2 Upload TSC MOM",   "APCRDA_APO-2 Upload TSC MOM",   "APCRDA_ZAD-2 Upload TSC MOM",   "APCRDA_ZJD-2 Review EC Agenda",   "APCRDA_DIR-2 Review EC Agenda",   "APCRDA_ADD_COM-2 Review EC Agenda",   "APCRDA_COM-2 Review EC Agenda",   "APCRDA_TPA-3 Upload EC MOM",   "APCRDA_ZJD-3 Review Draft Notification",   "APCRDA_DIR-3 Review Draft Notification",   "APCRDA_ADD_COM-3 Review Draft Notification",   "APCRDA_COM-3 Review Draft Notification"
  ],
  "Paper Publication / Objections Stage": [
   "UDA_ADM Upload Paper Publications And Objections",
   "UDA_JPO Review And Recommend",
   "UDA_TPO Review And Recommend",
   "UDA_TPA Review And Recommend",
-  "UDA_SCD Upload Paper Publications And Objections"
+  "UDA_SCD Upload Paper Publications And Objections",   "APCRDA_TPA-4 Upload Gazette Publication",   "APCRDA_ZJD-4 Review Gazetted Publication",   "APCRDA_DIR-4 Review Gazetted Publication"
  ],
  "Final Stage": [
   "UDA_APO Review And Recommend",
@@ -386,7 +389,7 @@ const STAGE_TASKS={
   "GOVT_PS-4 Approve / Release Final G.O"
  ],
  "Final Payment Process": [
-  "Payment Process-User - Pay Fees"
+  "Payment Process-User - Pay Fees",   "APCRDA_User - Payment"
  ]
 };
 const STAGE_MAP=new Map();
@@ -394,7 +397,7 @@ Object.entries(STAGE_TASKS).forEach(([st,list])=>list.forEach(t=>STAGE_MAP.set(n
 function stageStatus(r){
   if(FINAL.includes(r._cat)) return CAT_LABELS[r._cat];
   const t=normTask(r['Designation & Task Name']);
-  return STAGE_MAP.get(t)||(t.includes('shortfall')?'Shortfall':'');
+  return STAGE_MAP.get(t)||(t.includes('shortfall')?'Shortfall':t.startsWith('apcrda_')?'Final Stage':'');
 }
 function processRows(rows){
   const now=dateOnly(new Date());
@@ -574,7 +577,7 @@ function ageBuckets(d){d=d.filter(isPending);return[[0,30],[31,60],[61,90],[91,1
 // Designation = first two parts of the task name, e.g. ULB_WPRS, ULB_TPBO, ULB_COM
 function desigOf(r){
   const t=(r['Designation & Task Name']||'').trim(); if(!t)return 'Unknown';
-  const p=t.split('_'); return p.length>1?p[0]+'_'+p[1].trim().split(/[\s\-–]/)[0]:t;
+  const p=t.split('_'); if(p.length>2&&/^add$/i.test(p[1].trim()))return p[0]+'_ADD_COM'; return p.length>1?p[0]+'_'+p[1].trim().split(/[\s\-–]/)[0]:t;
 }
 const PIE_C=['#1a3a6b','#1a5abf','#6c3d9e','#d4840a','#1a7a4a','#c0392b','#0e7490','#9d174d'];
 const pieColor=i=>i<PIE_C.length?PIE_C[i]:`hsl(${(i*47+20)%360},55%,45%)`;
@@ -680,7 +683,7 @@ function download(cat){
 }
 
 // ── ABSTRACT (PDF) ──
-function roleOf(r){const t=(r['Designation & Task Name']||'').trim();const p=t.split('_');return p.length>1?p[1].trim().split(/[\s\-–]/)[0]:(t||'—');}
+function roleOf(r){const t=(r['Designation & Task Name']||'').trim();const p=t.split('_');if(p.length>2&&/^add$/i.test(p[1].trim()))return 'ADD_COM';return p.length>1?p[1].trim().split(/[\s\-–]/)[0]:(t||'—');}
 function roleCounts(list){const c={};list.forEach(r=>{const k=roleOf(r);c[k]=(c[k]||0)+1;});return Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));}
 function withText(list){return roleCounts(list).map(([k,v])=>k+'-'+v).join(', ');}
 // e.g. "Initial Stage-4, Final Stage-1" (counts of files by Stage/Status)
@@ -813,7 +816,7 @@ function history(steps,fin,r){
 // ── FILE DETAILS / WORKFLOW / HIERARCHY POP-UP ──
 let STAFF=[];
 const FLOW=['ULB','UDA / APCRDA','DTCP','GOVT','Decision'],FX={ULB:0,UDA:1,DTCP:2,GOVT:3};
-const DN={WPRS:'Ward Planning & Regulation Secretary',TPBO:'Town Planning Building Overseer',TPS:'Town Planning Supervisor',TPO:'Town Planning Officer',ACP:'Assistant City Planner',DCP:'Deputy City Planner',CP:'City Planner',CCP:'Chief City Planner',COM:'Commissioner',ADM:'Architechural Draughtsman',SCD:'Surveyor Cum Draughtsman',JPO:'Junior Planning Officer',APO:'Assistant Planning Officer',PO:'Planning Officer',ZJD:'Zonal Joint Director',ZDD:'Zonal Deputy Director',ZAD:'Zonal Assistant Director',CUP:'Chief Urban Planner',MCVC:'Metropolitan Commissioner / Vice Chairman',TPA:'Town Planning Assistant',ASD:'Assistant Director',DD:'Deputy Director',AD:'Additional Director',DIR:'Director',OSD:'Officer on Special Duty',ASO:'Assistant Section Officer',SO:'Section Officer',PS:'Principal Secretary'};
+const DN={WPRS:'Ward Planning & Regulation Secretary',TPBO:'Town Planning Building Overseer',TPS:'Town Planning Supervisor',TPO:'Town Planning Officer',ACP:'Assistant City Planner',DCP:'Deputy City Planner',CP:'City Planner',CCP:'Chief City Planner',COM:'Commissioner',ADM:'Architechural Draughtsman',SCD:'Surveyor Cum Draughtsman',JPO:'Junior Planning Officer',APO:'Assistant Planning Officer',PO:'Planning Officer',ZJD:'Zonal Joint Director',ADD_COM:'Additional Commissioner',ZDD:'Zonal Deputy Director',ZAD:'Zonal Assistant Director',CUP:'Chief Urban Planner',MCVC:'Metropolitan Commissioner / Vice Chairman',TPA:'Town Planning Assistant',ASD:'Assistant Director',DD:'Deputy Director',AD:'Additional Director',DIR:'Director',OSD:'Officer on Special Duty',ASO:'Assistant Section Officer',SO:'Section Officer',PS:'Principal Secretary'};
 const dn=c=>DN[c]||(c+' *');
 const CHAIN={ULB:['WPRS','TPBO','TPS','TPO','ACP','DCP','CP','CCP','COM'],UDA:['WPRS','ADM','JPO','TPA','APO','PO','CUP','DIR','MCVC'],DTCP:['TPA','ASD','DD','AD','DIR'],GOVT:['ASO','SO','DD','OSD','PS']};
 function staffName(dept,unit,code){
