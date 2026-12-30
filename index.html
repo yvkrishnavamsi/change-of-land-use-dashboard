@@ -864,16 +864,37 @@ function revData(){
   const keys=Object.keys(sample).filter(k=>k[0]!=='_'&&!/date|time|status/i.test(k));
   const ini=keys.find(k=>/initial/i.test(k)), fin=keys.find(k=>/final/i.test(k));
   if(!ini||!fin)return {err:true,keys:Object.keys(sample).filter(k=>k[0]!=='_')};
-  const rows=ALL_DATA.filter(r=>!r._suo).map(r=>({r,i:num(r[ini]),f:num(r[fin])}));
+  const rows=ALL_DATA.filter(r=>!r._suo).map(r=>({r,i:num(r[ini]),f:num(r[fin]),via:!!String(r['ULB Name']||'').trim()}));
   const sum=l=>({n:l.length,i:l.reduce((s,x)=>s+x.i,0),f:l.reduce((s,x)=>s+x.f,0),pf:l.filter(x=>x.f>0).length,pi:l.filter(x=>x.i>0).length});
-  const grp=fn=>{const m={};rows.forEach(x=>{const k=fn(x.r);(m[k]=m[k]||[]).push(x);});return Object.entries(m).map(([k,l])=>[k,sum(l)]).sort((a,b)=>(b[1].i+b[1].f)-(a[1].i+a[1].f));};
-  return {ini,fin,rows,tot:sum(rows),
-    uda:grp(r=>r['UDA Name']||'Not specified'),
-    ulb:grp(r=>r['ULB Name']||'No ULB (direct to UDA)'),
-    stat:grp(r=>stageStatus(r)||'Other')};
+  const grp=(l,fn)=>{const m={};l.forEach(x=>{const k=fn(x.r);(m[k]=m[k]||[]).push(x);});return Object.entries(m).map(([k,v])=>[k,sum(v)]).sort((a,b)=>(b[1].i+b[1].f)-(a[1].i+a[1].f));};
+  const via=rows.filter(x=>x.via),dir=rows.filter(x=>!x.via);
+  const um={};rows.forEach(x=>{const k=x.r['UDA Name']||'Not specified';(um[k]=um[k]||{a:[],b:[]})[x.via?'a':'b'].push(x);});
+  const tot2=(p)=>p[1].i+p[1].f+p[2].i+p[2].f;
+  const uda=Object.entries(um).map(([k,o])=>[k,sum(o.a),sum(o.b)]).sort((p,q)=>tot2(q)-tot2(p));
+  return {ini,fin,rows,tot:sum(rows),via:sum(via),dir:sum(dir),uda,
+    ulb:grp(via,r=>r['ULB Name']),dirUda:grp(dir,r=>r['UDA Name']||'Not specified'),
+    stat:grp(rows,r=>stageStatus(r)||'Other (task not in the stage list)'),
+    other:rows.filter(x=>!stageStatus(x.r))};
 }
-function revTbl(title,list,label,tot){
-  return `<h4 style="font-size:12px;color:var(--ap-blue);margin:10px 0 2px">${title}</h4><div style="overflow-x:auto"><table class="rt"><thead><tr><th>S.No</th><th>${label}</th><th class="n">Files</th><th class="n">Files with final payment</th><th class="n">Initial</th><th class="n">Final</th><th class="n">Total</th></tr></thead><tbody>${list.map(([k,v],i)=>`<tr><td>${i+1}</td><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${v.pf}</td><td class="n">${money(v.i)}</td><td class="n">${money(v.f)}</td><td class="n"><b>${money(v.i+v.f)}</b></td></tr>`).join('')}<tr class="tf"><td></td><td>Total</td><td class="n">${tot.n}</td><td class="n">${tot.pf}</td><td class="n">${money(tot.i)}</td><td class="n">${money(tot.f)}</td><td class="n">${money(tot.i+tot.f)}</td></tr></tbody></table></div>`;
+function revSections(d){
+  const t=d.tot,v=d.via,r=d.dir,S=[];
+  const std=['S.No','Name','Applications received','With final payment','Initial','Final','Total'];
+  const lst=(list,tt)=>({body:list.map(([k,x],i)=>[i+1,k,x.n,x.pf,x.i,x.f,x.i+x.f]),foot:['','Total',tt.n,tt.pf,tt.i,tt.f,tt.i+tt.f],num:[2,3,4,5,6],money:[4,5,6]});
+  S.push({sheet:'UDA total',title:'Total revenue at UDAs (files submitted at ULBs + files submitted directly at UDA)',color:'#6c3d9e',
+    head:['S.No','UDA','Received via ULBs','Received directly at UDA','Total applications received','Revenue via ULBs','Revenue direct at UDA','Total revenue'],
+    body:d.uda.map(([k,a,b],i)=>[i+1,k,a.n,b.n,a.n+b.n,a.i+a.f,b.i+b.f,a.i+a.f+b.i+b.f]),
+    foot:['','Total',v.n,r.n,t.n,v.i+v.f,r.i+r.f,t.i+t.f],num:[2,3,4,5,6,7],money:[5,6,7]});
+  S.push({sheet:'ULB-wise',title:'ULB-wise revenue (files submitted at ULBs)',color:'#1a5abf',head:['S.No','ULB',...std.slice(2)],...lst(d.ulb,v)});
+  if(r.n)S.push({sheet:'UDA direct',title:'UDA-level revenue (files submitted directly at UDA)',color:'#0e7490',head:['S.No','UDA',...std.slice(2)],...lst(d.dirUda,r)});
+  S.push({sheet:'By status',title:'Revenue by current stage / status',color:'#047857',head:['S.No','Stage / Status',...std.slice(2)],...lst(d.stat,t)});
+  if(d.other.length)S.push({sheet:'Unclassified',title:'Files whose task is not in the stage list ("Other")',color:'#b45309',head:['S.No','Application Number','ULB','UDA','Task name','Total'],
+    body:d.other.map((x,i)=>[i+1,x.r['Application Number'],x.r['ULB Name']||'—',x.r['UDA Name']||'—',x.r['Designation & Task Name']||'—',x.i+x.f]),foot:null,num:[5],money:[5]});
+  return S;
+}
+function secHtml(s){
+  const cell=(x,j)=>s.money.includes(j)?money(x):s.num.includes(j)?x:esc(x);
+  const cl=j=>s.num.includes(j)?'n':'';
+  return `<h4 style="font-size:12px;color:var(--ap-blue);margin:12px 0 2px">${esc(s.title)}</h4><div style="overflow-x:auto"><table class="rt"><thead><tr>${s.head.map((h,j)=>`<th class="${cl(j)}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.body.map(row=>`<tr>${row.map((x,j)=>`<td class="${cl(j)}">${cell(x,j)}</td>`).join('')}</tr>`).join('')}${s.foot?`<tr class="tf">${s.foot.map((x,j)=>`<td class="${cl(j)}">${x===''?'':cell(x,j)}</td>`).join('')}</tr>`:''}</tbody></table></div>`;
 }
 function showRevenue(){
   if(!ALL_DATA.length){alert('Data is not loaded yet.');return;}
@@ -883,22 +904,18 @@ function showRevenue(){
   const t=d.tot;
   $('rv-sub').textContent='CLU applications only (Suo Motu excluded) · as on '+new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'})+' · columns used: '+d.ini+' and '+d.fin;
   const k=(l,v,s,c)=>`<div style="--c:${c}"><span>${l}</span><b>${v}</b><small>${s}</small></div>`;
-  $('rv-body').innerHTML=`<div class="rv-g">${k('Total revenue',money(t.i+t.f),t.n+' applications','#1a3a6b')}${k('Initial payments',money(t.i),'from '+t.pi+' files','#1a5abf')}${k('Final payments',money(t.f),'from '+t.pf+' files','#047857')}${k('Average per file',money((t.i+t.f)/(t.n||1)),'initial + final','#6c3d9e')}</div>
+  $('rv-body').innerHTML=`<div class="rv-g">${k('Total revenue',money(t.i+t.f),'initial + final','#1a3a6b')}${k('Initial payments',money(t.i),'from '+t.pi+' files','#1a5abf')}${k('Final payments',money(t.f),'from '+t.pf+' files','#047857')}${k('Applications received',t.n,d.via.n+' via ULBs · '+d.dir.n+' direct at UDA','#6c3d9e')}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn btn-dark" onclick="revExcel()">⬇ Excel</button><button class="btn btn-dark" onclick="revPDF()">⬇ PDF</button></div>
-  ${revTbl('Revenue by UDA',d.uda,'UDA',t)}${revTbl('Revenue by ULB',d.ulb,'ULB',t)}${revTbl('Revenue by current stage / status',d.stat,'Stage / Status',t)}
-  <div class="fm-n">Includes every CLU application in the sheet (pending, approved, rejected and closed).</div>`;
+  ${revSections(d).map(secHtml).join('')}
+  <div class="fm-n">A file counts as submitted at a ULB when it has a ULB name, and as submitted directly at UDA level when the ULB name is blank. Includes pending, approved, rejected and closed CLU applications.</div>`;
 }
 function revExcel(){
   const d=revData(); if(d.err||!window.XLSX){alert('Excel library not available.');return;}
-  const t=d.tot,H=['S.No','Name','Files','Files with final payment','Initial payment (Rs.)','Final payment (Rs.)','Total (Rs.)'];
-  const sheet=(list,label)=>{const a=[[H[0],label,...H.slice(2)]];list.forEach(([k,v],i)=>a.push([i+1,k,v.n,v.pf,v.i,v.f,v.i+v.f]));a.push(['','Total',t.n,t.pf,t.i,t.f,t.i+t.f]);return XLSX.utils.aoa_to_sheet(a);};
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['CLU Revenue Report – as on '+new Date().toLocaleDateString('en-IN')],[],['Total revenue (Rs.)',t.i+t.f],['Initial payments (Rs.)',t.i],['Final payments (Rs.)',t.f],['Applications',t.n],['Files with final payment',t.pf]]),'Summary');
-  XLSX.utils.book_append_sheet(wb,sheet(d.uda,'UDA'),'By UDA');
-  XLSX.utils.book_append_sheet(wb,sheet(d.ulb,'ULB'),'By ULB');
-  XLSX.utils.book_append_sheet(wb,sheet(d.stat,'Stage / Status'),'By Status');
-  const all=[['S.No','Application Number','ULB','UDA','Stage/Status','Initial payment (Rs.)','Final payment (Rs.)','Total (Rs.)']];
-  d.rows.forEach((x,i)=>all.push([i+1,x.r['Application Number'],x.r['ULB Name']||'',x.r['UDA Name']||'',stageStatus(x.r),x.i,x.f,x.i+x.f]));
+  const t=d.tot,wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['CLU Revenue Report – as on '+new Date().toLocaleDateString('en-IN')],[],['Total revenue (Rs.)',t.i+t.f],['Initial payments (Rs.)',t.i],['Final payments (Rs.)',t.f],['Applications received',t.n],['  via ULBs',d.via.n],['  directly at UDA',d.dir.n],['Files with final payment',t.pf]]),'Summary');
+  revSections(d).forEach(s=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([s.head,...s.body,...(s.foot?[s.foot]:[])]),s.sheet));
+  const all=[['S.No','Application Number','Submitted at','ULB','UDA','Stage/Status','Initial payment (Rs.)','Final payment (Rs.)','Total (Rs.)']];
+  d.rows.forEach((x,i)=>all.push([i+1,x.r['Application Number'],x.via?'ULB':'UDA (direct)',x.r['ULB Name']||'',x.r['UDA Name']||'',stageStatus(x.r)||'Other',x.i,x.f,x.i+x.f]));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(all),'All Files');
   XLSX.writeFile(wb,'CLU_Revenue_Report_'+new Date().toISOString().slice(0,10)+'.xlsx');
 }
@@ -912,20 +929,19 @@ async function revPDF(){
   doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('Government of Andhra Pradesh – Directorate of Town & Country Planning',TX,24);
   doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('CLU Revenue Report (Initial + Final Payments)',TX,42);
   doc.setFontSize(9);doc.text('As on '+new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'long',year:'numeric'}),W-M,24,{align:'right'});
-  const bx=[['Total revenue','Rs. '+inr(t.i+t.f),'#1a3a6b'],['Initial payments','Rs. '+inr(t.i),'#1a5abf'],['Final payments','Rs. '+inr(t.f),'#047857'],['Applications / with final payment',t.n+' / '+t.pf,'#6c3d9e']];
+  const bx=[['Total revenue','Rs. '+inr(t.i+t.f),'initial + final','#1a3a6b'],['Initial payments','Rs. '+inr(t.i),'from '+t.pi+' files','#1a5abf'],['Final payments','Rs. '+inr(t.f),'from '+t.pf+' files','#047857'],['Applications received',String(t.n),d.via.n+' via ULBs · '+d.dir.n+' direct at UDA','#6c3d9e']];
   const bw=(W-2*M-24)/4;
-  bx.forEach((b,i)=>{const x=M+i*(bw+8);doc.setFillColor('#f3f6fb');doc.roundedRect(x,74,bw,54,5,5,'F');doc.setFillColor(b[2]);doc.rect(x,80,3.5,42,'F');doc.setTextColor(b[2]);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(b[0],x+11,92);doc.setFontSize(16);doc.text(b[1],x+11,114);});
+  bx.forEach((b,i)=>{const x=M+i*(bw+8);doc.setFillColor('#f3f6fb');doc.roundedRect(x,74,bw,56,5,5,'F');doc.setFillColor(b[3]);doc.rect(x,80,3.5,44,'F');doc.setTextColor(b[3]);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(b[0],x+11,90);doc.setFontSize(16);doc.text(b[1],x+11,110);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.text(b[2],x+11,122);});
   let y=148;
-  const sec=(title,color,list,label)=>{
+  revSections(d).forEach(s=>{
     if(y>470){doc.addPage();y=40;}
-    doc.setFillColor(color);doc.rect(M,y,W-2*M,20,'F');doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(title,M+8,y+13.5);
-    doc.autoTable({startY:y+20,head:[['S.No',label,'Files','Files with final payment','Initial (Rs.)','Final (Rs.)','Total (Rs.)']],
-      body:list.map(([k,v],i)=>[i+1,k,v.n,v.pf,inr(v.i),inr(v.f),inr(v.i+v.f)]),
-      foot:[['','Total',t.n,t.pf,inr(t.i),inr(t.f),inr(t.i+t.f)]],showFoot:'lastPage',theme:'grid',
-      styles:{fontSize:8.5,cellPadding:4,lineColor:'#dde3ed',lineWidth:0.5,textColor:'#1a2540'},headStyles:{fillColor:'#eef2f9',textColor:'#1a2540',fontStyle:'bold'},footStyles:{fillColor:'#eef2f9',textColor:color,fontStyle:'bold'},
-      columnStyles:{0:{cellWidth:34,halign:'center'},2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right',fontStyle:'bold'}},margin:{left:M,right:M,bottom:40}});
-    y=doc.lastAutoTable.finalY+16;};
-  sec('Revenue by UDA','#6c3d9e',d.uda,'UDA');sec('Revenue by ULB','#1a5abf',d.ulb,'ULB');sec('Revenue by current stage / status','#0e7490',d.stat,'Stage / Status');
+    doc.setFillColor(s.color);doc.rect(M,y,W-2*M,20,'F');doc.setTextColor('#ffffff');doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(s.title,M+8,y+13.5);
+    const fm=(row)=>row.map((x,j)=>s.money.includes(j)?inr(x):String(x));
+    const cs={0:{cellWidth:34,halign:'center'}};s.num.forEach(j=>{cs[j]={halign:'right'};});
+    doc.autoTable({startY:y+20,head:[s.head],body:s.body.map(fm),foot:s.foot?[fm(s.foot)]:undefined,showFoot:'lastPage',theme:'grid',
+      styles:{fontSize:8,cellPadding:4,lineColor:'#dde3ed',lineWidth:0.5,textColor:'#1a2540'},headStyles:{fillColor:'#eef2f9',textColor:'#1a2540',fontStyle:'bold'},footStyles:{fillColor:'#eef2f9',textColor:s.color,fontStyle:'bold'},
+      columnStyles:cs,margin:{left:M,right:M,bottom:40}});
+    y=doc.lastAutoTable.finalY+16;});
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor('#dde3ed');doc.line(M,563,W-M,563);doc.setTextColor('#6b7a99');doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('CLU Pendency Dashboard · DTCP Andhra Pradesh · Generated '+new Date().toLocaleString('en-IN'),M,577);doc.text('Page '+i+' of '+n,W-M,577,{align:'right'});}
   doc.save('CLU_Revenue_Report_'+new Date().toISOString().slice(0,10)+'.pdf');
